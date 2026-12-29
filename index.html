@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Evidence Station · Room 4</title>
+<style>
+  :root { --bg:#0b0f14; --panel:#141b24; --line:#243142; --ink:#e8eef5; --dim:#8696a8; --amber:#ffb020;
+          --blue:#3d8bff; --green:#2fd27a; --red:#ff4d4d; --purple:#b04dff; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); overflow:hidden;
+               font-family:-apple-system, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+               -webkit-user-select:none; user-select:none; touch-action:manipulation; }
+  #app { height:100%; display:grid; gap:14px; padding:max(14px, env(safe-area-inset-top)) 14px 14px;
+         grid-template-columns: 1fr minmax(300px, 34%); grid-template-rows: 100%; }
+  #grid { display:grid; grid-template-columns:repeat(4, 1fr); grid-template-rows:repeat(4, 1fr); gap:10px; min-height:0; }
+  .sus { position:relative; background:var(--panel); border:2px solid var(--line); border-radius:14px; overflow:hidden;
+         display:flex; flex-direction:column; min-height:0; cursor:pointer; transition:transform .08s, opacity .2s; }
+  .sus:active { transform:scale(.97); }
+  .sus img { flex:1; min-height:0; width:100%; object-fit:contain; object-position:center bottom;
+             background:radial-gradient(circle at 50% 70%, #233246, #141b24 70%); pointer-events:none; }
+  .sus .cap { padding:4px 6px 6px; font-size:clamp(10px, 1.35vw, 15px); line-height:1.15; text-align:center; }
+  .sus .cap b { color:var(--amber); margin-right:4px; }
+  .sus.used { opacity:.28; border-color:var(--amber); }
+  .sus.used::after { content:"✓"; position:absolute; top:6px; right:8px; color:var(--amber); font-size:22px; font-weight:800; }
+  #side { display:flex; flex-direction:column; gap:12px; min-height:0; }
+  #head { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:12px 16px; text-align:center; }
+  #title { font-size:13px; letter-spacing:.22em; color:var(--dim); text-transform:uppercase; }
+  #clock { font-variant-numeric:tabular-nums; font-weight:800; font-size:clamp(48px, 8.5vw, 104px); line-height:1.05; letter-spacing:.02em; }
+  #clock.over { color:var(--red); }
+  #clock.low { color:var(--amber); }
+  #sub { font-size:14px; color:var(--dim); min-height:18px; }
+  #slots { flex:1; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; gap:10px; min-height:0; }
+  .slot { border:3px dashed #2f4c78; border-radius:16px; background:#0f1826; display:flex; flex-direction:column;
+          align-items:center; justify-content:center; overflow:hidden; position:relative; min-height:0; cursor:pointer; }
+  .slot .n { position:absolute; top:6px; left:10px; font-size:12px; color:var(--dim); letter-spacing:.1em; }
+  .slot.full { border:3px solid var(--amber); background:#1d1708; }
+  .slot img { width:100%; flex:1; min-height:0; object-fit:contain; object-position:center bottom; pointer-events:none; }
+  .slot .nm { font-size:13px; padding:2px 4px 6px; text-align:center; }
+  .slot .empty { color:#3b5f94; font-size:40px; font-weight:300; }
+  #confirm { height:72px; border:0; border-radius:16px; font-size:24px; font-weight:800; letter-spacing:.08em;
+             background:#26303c; color:#5d6b7b; text-transform:uppercase; }
+  #confirm.ready { background:var(--amber); color:#1a1205; box-shadow:0 0 24px #ffb02066; }
+  #hint { text-align:center; color:var(--dim); font-size:13px; }
+  #dot { position:fixed; right:8px; bottom:6px; width:8px; height:8px; border-radius:50%; background:#444; }
+  #dot.on { background:#2fd27a88; }
+
+  .ov { position:fixed; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center;
+        text-align:center; z-index:10; padding:30px; }
+  .ov.show { display:flex; }
+  .ov h1 { font-size:clamp(64px, 14vw, 180px); margin:0; letter-spacing:.06em; line-height:1; }
+  .ov p { font-size:clamp(18px, 2.6vw, 30px); margin:18px 0 0; color:#ffffffcc; }
+  #ovWait { background:#0b0f14f2; } #ovWait h1 { font-size:clamp(36px, 6vw, 70px); color:var(--blue); }
+  #ovPause { background:#0b0f14e8; } #ovPause h1 { color:var(--amber); }
+  #ovFail { background:radial-gradient(circle, #5a0d0d, #1a0303 75%); } #ovFail h1 { color:var(--red); animation:blink .5s steps(2) 6; }
+  #ovSafe { background:radial-gradient(circle, #0c4a2a, #04140b 75%); } #ovSafe h1 { color:var(--green); }
+  @keyframes blink { 50% { opacity:0; } }
+
+  #gm { position:fixed; inset:0; background:#000c; z-index:20; display:none; align-items:center; justify-content:center; }
+  #gm.show { display:flex; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:20px; width:min(460px, 92vw); }
+  .card h2 { margin:0 0 12px; font-size:18px; color:var(--dim); letter-spacing:.12em; text-transform:uppercase; }
+  #pinShow { font-size:40px; letter-spacing:.4em; text-align:center; height:52px; }
+  .keys { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-top:10px; }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  .keys button, .gmb { height:64px; border-radius:12px; border:1px solid var(--line); background:#1c2633; font-size:24px; }
+  .gmrow { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-top:10px; }
+  .gmb { font-size:17px; height:58px; }
+  .gmb.big { grid-column:span 3; font-size:22px; height:68px; background:#16324f; }
+  .gmb.warn { background:#4a1c1c; }
+  #gmInfo { color:var(--dim); font-size:14px; margin-top:12px; line-height:1.5; }
+  #holdRing { position:fixed; width:90px; height:90px; border-radius:50%; border:4px solid var(--amber); opacity:0;
+              pointer-events:none; z-index:30; transform:translate(-50%,-50%) scale(.4); transition:opacity .2s; }
+
+  @media (orientation: portrait) {
+    #app { grid-template-columns:100%; grid-template-rows:auto 1fr auto; }
+    #side { display:contents; }
+    #head { order:0; } #grid { order:2; } #slots { order:1; grid-template-columns:repeat(4, 1fr); grid-template-rows:1fr; flex:none; height:22vh; }
+    #confirm { order:3; } #hint { display:none; }
+    #app { grid-template-rows:auto 22vh 1fr 72px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="grid"></div>
+  <div id="side">
+    <div id="head">
+      <div id="title">Evidence Station · Room 4</div>
+      <div id="clock">60:00</div>
+      <div id="sub"></div>
+    </div>
+    <div id="slots"></div>
+    <button id="confirm">Confirm</button>
+    <div id="hint">Tap a suspect to add them. Tap a slot to remove.</div>
+  </div>
+</div>
+<div id="dot"></div>
+<div id="holdRing"></div>
+
+<div class="ov" id="ovWait"><h1>Evidence Station</h1><p>Waiting for the game master to start the clock.</p></div>
+<div class="ov" id="ovPause"><h1>PAUSED</h1><p>The game master has paused the clock.</p></div>
+<div class="ov" id="ovFail"><h1>FAIL</h1><p id="failText">That is not the crew. −3:00</p></div>
+<div class="ov" id="ovSafe"><h1>SAFE</h1><p id="safeText">Evidence confirmed. Well done, agents.</p></div>
+
+<div id="gm">
+  <div class="card" id="pinCard">
+    <h2>Game master</h2>
+    <div id="pinShow"></div>
+    <div class="keys" id="keys"></div>
+  </div>
+  <div class="card" id="ctlCard" style="display:none">
+    <h2>Game master · Room 4</h2>
+    <div class="gmrow">
+      <button class="gmb big" id="gStart">Start</button>
+      <button class="gmb" data-add="60">+1:00</button>
+      <button class="gmb" data-add="-60">−1:00</button>
+      <button class="gmb" data-add="300">+5:00</button>
+      <button class="gmb" data-set="60">Set 60:00</button>
+      <button class="gmb" data-set="45">Set 45:00</button>
+      <button class="gmb" data-set="30">Set 30:00</button>
+      <button class="gmb" id="gTest">Test sound</button>
+      <button class="gmb warn" id="gReset">New game</button>
+      <button class="gmb" id="gClose">Close</button>
+    </div>
+    <div id="gmInfo"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const ROOM = "4", GMHASH = "f9aa64d6";
+const GAME_MS = 60 * 60000, PENALTY_MS = 3 * 60000, FAIL_SHOW_MS = 4000;
+const CULPRITS = [1, 3, 15, 16];   // Desmond Vale, Margot Ellis, Felix Novak, Grace Kim (any order)
+const NAMES = ["", "Desmond Vale", "Ivan Petrov", "Margot Ellis", "Raj Mehta", "Elena Cruz", "Theo Grant",
+  "Priya Nair", "Marcus Bell", "Helen Ashford", "Samuel Okafor", "Lucia Romano", "Kenji Watanabe",
+  "Arjun Rao", "Omar Haddad", "Felix Novak", "Grace Kim"];
+const ALERTS = [45, 30, 15, 1, 0].map(m => m * 60000);
+const KEY = "heisthq-room" + ROOM;
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, "0");
+
+/* ---------------- state (kept in localStorage, so a reload mid-game keeps the clock) ---------------- */
+let S = load();
+function fresh() { return { leftMs: GAME_MS, mark: 0, run: false, started: false, solved: false, fails: 0,
+                            slots: [0, 0, 0, 0], lastLeft: GAME_MS, failUntil: 0, solvedLeft: null }; }
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.slots) { const v = Object.assign(fresh(), s); if (v.run && !v.mark) v.run = false; return v; } } catch (e) {}
+  return fresh();
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+function left() { return S.run ? S.leftMs - (Date.now() - S.mark) : S.leftMs; }
+function setLeft(ms) { const r = S.run; S.leftMs = ms; S.mark = Date.now(); S.run = r; }
+function phase() {
+  if (S.solved) return "safe";
+  if (Date.now() < S.failUntil) return "fail";
+  if (S.run) return left() <= 0 ? "timeup" : "running";
+  return S.started ? "paused" : "ready";
+}
+
+/* ---------------- sound: Web Audio (unlocked by the first tap) ---------------- */
+let AC = null; const clips = {};
+function audio() {
+  if (!AC) {
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
+    AC = new C();
+    for (const n of ["solved", "15min", "1min", "timeup", "alarm"]) {
+      fetch("voice/" + n + ".wav").then(r => r.arrayBuffer())
+        .then(b => new Promise((ok, no) => AC.decodeAudioData(b, ok, no))).then(buf => clips[n] = buf).catch(() => {});
+    }
+  }
+  if (AC.state === "suspended") AC.resume();
+  return AC;
+}
+document.addEventListener("pointerdown", audio, { capture: true });
+function tone(freq, start, dur, type = "sine", vol = 0.35) {
+  const a = audio(); if (!a) return;
+  const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + start;
+  o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.015); g.gain.setValueAtTime(vol, t + dur - 0.03); g.gain.linearRampToValueAtTime(0, t + dur);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+const SOUNDS = {
+  chirp: () => { tone(1320, 0, 0.09); tone(1760, 0.11, 0.12); },
+  alert: () => { tone(880, 0, 0.18); tone(880, 0.3, 0.18); tone(1175, 0.6, 0.35); },
+  fail:  () => { tone(196, 0, 0.55, "sawtooth", 0.25); tone(165, 0.8, 0.55, "sawtooth", 0.25); },
+  win:   () => { tone(784, 0, 0.09); tone(988, 0.16, 0.09); tone(1319, 0.32, 0.35); },
+  start: () => tone(1000, 0, 0.15),
+  pause: () => { tone(1000, 0, 0.08); tone(1000, 0.16, 0.08); },
+  reset: () => tone(700, 0, 1.0),
+  tap:   () => tone(1500, 0, 0.03, "sine", 0.12),
+};
+function play(sound, voice) {   // a voice line gets a short chirp first, like the boxes
+  if (voice && clips[voice]) {
+    SOUNDS.chirp();
+    const a = audio(), src = a.createBufferSource(); src.buffer = clips[voice];
+    src.connect(a.destination); src.start(a.currentTime + 0.32);
+  } else if (SOUNDS[sound]) SOUNDS[sound]();
+}
+
+/* ---------------- game actions (players, the GM panel and the Pi all come through here) ---------------- */
+function start() { if (S.solved || S.run) return; S.mark = Date.now(); S.run = true; S.started = true; S.lastLeft = S.leftMs; play("start"); save(); }
+function pause() { if (!S.run) return; S.leftMs = left(); S.run = false; play("pause"); save(); }
+function newGame() { S = fresh(); play("reset"); save(); }
+function setMinutes(m) { setLeft(m * 60000); S.lastLeft = S.leftMs; save(); }
+function addSeconds(s) { setLeft(left() + s * 1000); if (s > 0) S.lastLeft = Math.max(S.lastLeft, left()); save(); }
+function runCommand(line) {
+  const [c, arg] = line.trim().split(/\s+/);
+  if (c === "start") start(); else if (c === "pause") pause(); else if (c === "reset") newGame();
+  else if (c === "time") setMinutes(parseInt(arg, 10) || 0);
+  else if (c === "pen") addSeconds(-(parseInt(arg, 10) || 0));
+  else if (c === "add") addSeconds(parseInt(arg, 10) || 0);
+}
+
+function confirmSet() {
+  if (S.slots.includes(0) || phase() === "fail" || S.solved || !S.run) return;
+  const ok = CULPRITS.every(n => S.slots.includes(n));
+  if (ok) {
+    S.solvedLeft = left(); S.leftMs = S.solvedLeft; S.run = false; S.solved = true;
+    play("win", "solved");
+  } else {
+    S.fails++; S.failUntil = Date.now() + FAIL_SHOW_MS; S.slots = [0, 0, 0, 0];
+    setLeft(left() - PENALTY_MS);
+    play("fail");
+  }
+  save(); render(true);
+}
+
+function checkAlerts() {
+  if (!S.run) return;
+  const now = left();
+  const crossed = ALERTS.filter(T => S.lastLeft > T && now <= T);   // a big penalty can cross several: play the lowest only
+  for (const T of crossed.slice(-1)) {
+    {
+      if (T === 15 * 60000) play("alert", "15min");
+      else if (T === 60000) play("alert", "1min");
+      else if (T === 0) play("alert", "timeup");
+      else play("alert");
+      $("sub").dataset.until = Date.now() + 6000;
+      $("sub").dataset.msg = T === 0 ? "Time's up. Keep going: overtime counts." : (T / 60000) + " minutes left";
+    }
+  }
+  S.lastLeft = now;
+}
+
+/* ---------------- screen ---------------- */
+function fmt(ms) {
+  const neg = ms < 0, s = Math.floor(Math.abs(ms) / 1000);
+  return (neg && s ? "-" : "") + Math.floor(s / 60) + ":" + pad(s % 60);
+}
+const grid = $("grid"), slotsEl = $("slots");
+for (let n = 1; n <= 16; n++) {
+  const d = document.createElement("div"); d.className = "sus"; d.dataset.n = n;
+  d.innerHTML = '<img src="suspects/' + pad(n) + '.png" alt=""><div class="cap"><b>#' + n + '</b>' + NAMES[n] + '</div>';
+  d.addEventListener("click", () => {
+    if (!S.run || S.solved || phase() === "fail" || S.slots.includes(n)) return;
+    const i = S.slots.indexOf(0); if (i < 0) return;
+    S.slots[i] = n; play("tap"); save(); render(true);
+  });
+  grid.appendChild(d);
+}
+for (let i = 0; i < 4; i++) {
+  const d = document.createElement("div"); d.className = "slot"; d.dataset.i = i;
+  d.addEventListener("click", () => { if (S.slots[i] && !S.solved) { S.slots[i] = 0; play("tap"); save(); render(true); } });
+  slotsEl.appendChild(d);
+}
+$("confirm").addEventListener("click", confirmSet);
+
+let lastSlots = "";
+function render(force) {
+  const ph = phase(), ms = S.solved ? S.solvedLeft : left();
+  const c = $("clock"); c.textContent = fmt(ms);
+  c.className = ms < 0 ? "over" : (ms <= 5 * 60000 ? "low" : "");
+  const sub = $("sub");
+  sub.textContent = Date.now() < +(sub.dataset.until || 0) ? sub.dataset.msg
+    : ms < 0 ? "Overtime" : (S.fails ? S.fails + " wrong " + (S.fails === 1 ? "guess" : "guesses") : "Find the four members of the crew");
+  const key = S.slots.join(",");
+  if (force || key !== lastSlots) {
+    lastSlots = key;
+    slotsEl.querySelectorAll(".slot").forEach((d, i) => {
+      const n = S.slots[i]; d.classList.toggle("full", !!n);
+      d.innerHTML = '<span class="n">' + (i + 1) + '</span>' + (n
+        ? '<img src="suspects/' + pad(n) + '.png" alt=""><div class="nm">#' + n + ' ' + NAMES[n] + '</div>'
+        : '<span class="empty">+</span>');
+    });
+    grid.querySelectorAll(".sus").forEach(d => d.classList.toggle("used", S.slots.includes(+d.dataset.n)));
+  }
+  $("confirm").classList.toggle("ready", !S.slots.includes(0) && ph !== "fail");
+  $("ovWait").classList.toggle("show", ph === "ready");
+  $("ovPause").classList.toggle("show", ph === "paused");
+  $("ovFail").classList.toggle("show", ph === "fail");
+  $("ovSafe").classList.toggle("show", ph === "safe");
+  if (ph === "safe") $("safeText").textContent = "Evidence confirmed. Well done, agents. " + fmt(S.solvedLeft) + " on the clock.";
+  $("gStart").textContent = S.run ? "Pause" : (S.started ? "Resume" : "Start the clock");
+  $("gStart").disabled = S.solved;
+  $("gmInfo").innerHTML = "State: <b>" + ph + "</b> · clock " + fmt(ms) + " · wrong guesses " + S.fails +
+    "<br>Heist HQ (Pi): " + (piOnline ? "connected" : "<span style='color:#ff8080'>not connected</span> (the game still runs here)") +
+    "<br>Answer: " + CULPRITS.map(n => "#" + n + " " + NAMES[n]).join(", ");
+}
+setInterval(() => { checkAlerts(); render(false); }, 200);
+
+/* ---------------- report to the Pi (and pick up GM commands) ---------------- */
+let piOnline = false; const upSince = Date.now();
+async function report() {
+  const body = { room: +ROOM, kind: "virtual", id: "iPad", clock: Math.round(S.solved ? S.solvedLeft : left()), run: S.run,
+                 state: phase(), filled: S.slots.filter(Boolean).length, fails: S.fails, up: Math.round((Date.now() - upSince) / 1000) };
+  try {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 2500);
+    const r = await fetch("/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal });
+    clearTimeout(t);
+    const txt = await r.text(); piOnline = r.ok;
+    if (r.ok) txt.split("\n").filter(Boolean).forEach(runCommand);
+  } catch (e) { piOnline = false; }
+  $("dot").classList.toggle("on", piOnline);
+}
+/* public copy: no Heist HQ Pi to report to */
+
+/* ---------------- hidden GM panel: hold the clock for 3 s ---------------- */
+function fnv(s) { let h = 0x811c9dc5; for (const b of new TextEncoder().encode(s)) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, "0"); }
+let holdT = null; const ring = $("holdRing");
+function holdStart(e) {
+  ring.style.left = e.clientX + "px"; ring.style.top = e.clientY + "px"; ring.style.opacity = 1;
+  ring.animate([{ transform: "translate(-50%,-50%) scale(.4)" }, { transform: "translate(-50%,-50%) scale(1)" }], { duration: 3000, fill: "forwards" });
+  holdT = setTimeout(() => { holdEnd(); openGm(); }, 3000);
+}
+function holdEnd() { clearTimeout(holdT); holdT = null; ring.style.opacity = 0; }
+for (const id of ["head", "ovWait", "ovPause", "ovSafe"]) {
+  $(id).addEventListener("pointerdown", holdStart); $(id).addEventListener("pointerup", holdEnd);
+  $(id).addEventListener("pointerleave", holdEnd); $(id).addEventListener("pointercancel", holdEnd);
+}
+let pin = "", gmUntil = 0;
+function openGm() {
+  $("gm").classList.add("show"); pin = ""; $("pinShow").textContent = "";
+  const unlocked = Date.now() < gmUntil;
+  $("pinCard").style.display = unlocked ? "none" : ""; $("ctlCard").style.display = unlocked ? "" : "none";
+}
+function closeGm() { $("gm").classList.remove("show"); }
+["1","2","3","4","5","6","7","8","9","✕","0","⌫"].forEach(k => {
+  const b = document.createElement("button"); b.textContent = k;
+  b.addEventListener("click", () => {
+    if (k === "✕") return closeGm();
+    pin = k === "⌫" ? pin.slice(0, -1) : (pin + k).slice(0, 8);
+    $("pinShow").textContent = "•".repeat(pin.length);
+    if (pin.length >= 4 && fnv("heisthq:" + pin) === GMHASH) {
+      gmUntil = Date.now() + 5 * 60000; $("pinCard").style.display = "none"; $("ctlCard").style.display = ""; render(true);
+    }
+  });
+  $("keys").appendChild(b);
+});
+$("gStart").addEventListener("click", () => { S.run ? pause() : start(); render(true); });
+$("gClose").addEventListener("click", closeGm);
+$("gTest").addEventListener("click", () => play("win", "solved"));
+let resetArmed = 0;
+$("gReset").addEventListener("click", e => {
+  if (Date.now() - resetArmed < 3000) { newGame(); resetArmed = 0; e.target.textContent = "New game"; render(true); closeGm(); }
+  else { resetArmed = Date.now(); e.target.textContent = "Tap again to confirm"; setTimeout(() => e.target.textContent = "New game", 3000); }
+});
+document.querySelectorAll("[data-add]").forEach(b => b.addEventListener("click", () => { addSeconds(+b.dataset.add); render(true); }));
+document.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => { setMinutes(+b.dataset.set); render(true); }));
+$("gm").addEventListener("click", e => { if (e.target.id === "gm") closeGm(); });
+render(true);
+</script>
+</body>
+</html>
