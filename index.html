@@ -168,8 +168,11 @@ function audio() {
   if (!AC) {
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
     AC = new C();
-    for (const n of ["solved", "15min", "1min", "timeup", "alarm"]) {
-      fetch("voice/" + n + ".wav").then(r => r.arrayBuffer())
+    // the same clips as the station boxes (exported from firmware/evidence_station/*_clips.h)
+    const files = ["solved", "15min", "1min", "timeup", "alarm", "rift", "start"].map(n => [n, "voice/" + n + ".wav"])
+      .concat(["scan", "lift", "rift", "restore", "jump"].map(n => ["fx-" + n, "sfx/" + n + ".wav"]));
+    for (const [n, url] of files) {
+      fetch(url).then(r => r.arrayBuffer())
         .then(b => new Promise((ok, no) => AC.decodeAudioData(b, ok, no))).then(buf => clips[n] = buf).catch(() => {});
     }
   }
@@ -194,18 +197,38 @@ const SOUNDS = {
   reset: () => tone(700, 0, 1.0),
   tap:   () => tone(1500, 0, 0.03, "sine", 0.12),
 };
-function play(sound, voice) {   // a voice line gets a short chirp first, like the boxes
+let playing = [];
+function stopClips() { for (const p of playing) try { p.stop(); } catch (e) {} playing = []; }
+function clipAt(name, at) {     // returns when the clip ends
+  const a = audio(), src = a.createBufferSource(); src.buffer = clips[name];
+  src.connect(a.destination); src.start(at); playing.push(src);
+  src.onended = () => { playing = playing.filter(p => p !== src); };
+  return at + clips[name].duration;
+}
+function play(sound, voice, fx) {   // like the boxes: effect then voice line, or a short chirp then the voice line
+  const a = audio(); if (!a) return;
   if (voice && clips[voice]) {
-    SOUNDS.chirp();
-    const a = audio(), src = a.createBufferSource(); src.buffer = clips[voice];
-    src.connect(a.destination); src.start(a.currentTime + 0.32);
+    stopClips();
+    let t = a.currentTime + 0.05;
+    if (fx && clips["fx-" + fx]) t = clipAt("fx-" + fx, t) + 0.1;
+    else { SOUNDS.chirp(); t += 0.27; }
+    clipAt(voice, t);
   } else if (SOUNDS[sound]) SOUNDS[sound]();
+}
+function effect(fx, fallback) {    // scan / lift: never talk over a voice line
+  if (playing.length) return;
+  if (clips["fx-" + fx]) clipAt("fx-" + fx, audio().currentTime + 0.02); else if (SOUNDS[fallback]) SOUNDS[fallback]();
 }
 
 /* ---------------- game actions (players, the GM panel and the Pi all come through here) ---------------- */
-function start() { if (S.solved || S.run) return; S.mark = Date.now(); S.run = true; S.started = true; S.lastLeft = S.leftMs; play("start"); save(); }
+function start() {
+  if (S.solved || S.run) return;
+  const fresh = !S.started;
+  S.mark = Date.now(); S.run = true; S.started = true; S.lastLeft = S.leftMs;
+  fresh ? play("start", "start", "jump") : play("start"); save();
+}
 function pause() { if (!S.run) return; S.leftMs = left(); S.run = false; play("pause"); save(); }
-function newGame() { S = fresh(); play("reset"); save(); }
+function newGame() { S = fresh(); stopClips(); play("reset"); save(); }
 function setMinutes(m) { setLeft(m * 60000); S.lastLeft = S.leftMs; save(); }
 function addSeconds(s) { setLeft(left() + s * 1000); if (s > 0) S.lastLeft = Math.max(S.lastLeft, left()); save(); }
 function runCommand(line) {
@@ -221,11 +244,11 @@ function confirmSet() {
   const ok = CULPRITS.every(n => S.slots.includes(n));
   if (ok) {
     S.solvedLeft = left(); S.leftMs = S.solvedLeft; S.run = false; S.solved = true;
-    play("win", "solved");
+    play("win", "solved", "restore");
   } else {
     S.fails++; S.failUntil = Date.now() + FAIL_SHOW_MS; S.slots = [0, 0, 0, 0];
     setLeft(left() - PENALTY_MS);
-    play("fail");
+    play("fail", "rift", "rift");
   }
   save(); render(true);
 }
@@ -259,13 +282,13 @@ for (let n = 1; n <= 16; n++) {
   d.addEventListener("click", () => {
     if (!S.run || S.solved || phase() === "fail" || S.slots.includes(n)) return;
     const i = S.slots.indexOf(0); if (i < 0) return;
-    S.slots[i] = n; play("tap"); save(); render(true);
+    S.slots[i] = n; effect("scan", "tap"); save(); render(true);
   });
   grid.appendChild(d);
 }
 for (let i = 0; i < 4; i++) {
   const d = document.createElement("div"); d.className = "slot"; d.dataset.i = i;
-  d.addEventListener("click", () => { if (S.slots[i] && !S.solved) { S.slots[i] = 0; play("tap"); save(); render(true); } });
+  d.addEventListener("click", () => { if (S.slots[i] && !S.solved) { S.slots[i] = 0; effect("lift", "tap"); save(); render(true); } });
   slotsEl.appendChild(d);
 }
 $("confirm").addEventListener("click", confirmSet);
@@ -353,7 +376,7 @@ function closeGm() { $("gm").classList.remove("show"); }
 });
 $("gStart").addEventListener("click", () => { S.run ? pause() : start(); render(true); });
 $("gClose").addEventListener("click", closeGm);
-$("gTest").addEventListener("click", () => play("win", "solved"));
+$("gTest").addEventListener("click", () => play("win", "solved", "restore"));
 let resetArmed = 0;
 $("gReset").addEventListener("click", e => {
   if (Date.now() - resetArmed < 3000) { newGame(); resetArmed = 0; e.target.textContent = "New game"; render(true); closeGm(); }
